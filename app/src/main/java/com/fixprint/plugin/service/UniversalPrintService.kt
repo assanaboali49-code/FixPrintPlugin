@@ -1,5 +1,7 @@
 package com.fixprint.plugin.service
 
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.print.PrintAttributes
 import android.print.PrinterCapabilitiesInfo
@@ -8,6 +10,7 @@ import android.print.PrinterInfo
 import android.printservice.PrintJob
 import android.printservice.PrintService
 import android.printservice.PrinterDiscoverySession
+import com.fixprint.plugin.R
 import com.fixprint.plugin.data.PaperTray
 import com.fixprint.plugin.data.PrinterConfig
 import com.fixprint.plugin.data.PrinterStore
@@ -22,6 +25,7 @@ import java.io.FileInputStream
 
 class UniversalPrintService : PrintService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var store: PrinterStore
 
     override fun onCreate() {
@@ -30,6 +34,7 @@ class UniversalPrintService : PrintService() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         scope.cancel()
         super.onDestroy()
     }
@@ -94,44 +99,68 @@ class UniversalPrintService : PrintService() {
             val pdfBytes = runCatching {
                 FileInputStream(docData.fileDescriptor).use { it.readBytes() }
             }.getOrElse { err ->
-                docData.close()
-                printJob.fail("فشل قراءة الـ PDF: ${err.message}")
+                runCatching { docData.close() }
+                mainHandler.post { printJob.fail("فشل قراءة الـ PDF: ${err.message}") }
                 return@launch
             }
-            docData.close()
+            runCatching { docData.close() }
 
             val result = PrintSender.sendPdf(printer, pdfBytes, jobOptions)
-            if (result.isSuccess) {
-                printJob.complete()
-            } else {
-                printJob.fail("فشل الإرسال لـ ${printer.ip}: ${result.exceptionOrNull()?.message}")
+            mainHandler.post {
+                if (result.isSuccess) {
+                    printJob.complete()
+                } else {
+                    printJob.fail("فشل الإرسال لـ ${printer.ip}: ${result.exceptionOrNull()?.message}")
+                }
             }
         }
     }
 
     private inner class SavedPrinterDiscoverySession : PrinterDiscoverySession() {
+        private var delayedPublish: Runnable? = null
+
         override fun onStartPrinterDiscovery(priorityList: MutableList<PrinterId>) {
-            val infos = store.list().map { buildPrinterInfo(it) }
-            addPrinters(infos)
+            publishSavedPrinters()
+            delayedPublish?.let { mainHandler.removeCallbacks(it) }
+            val r = Runnable { publishSavedPrinters() }
+            delayedPublish = r
+            mainHandler.postDelayed(r, 400L)
         }
 
-        override fun onStopPrinterDiscovery() {}
+        override fun onStopPrinterDiscovery() {
+            delayedPublish?.let { mainHandler.removeCallbacks(it) }
+            delayedPublish = null
+        }
 
         override fun onValidatePrinters(printerIds: MutableList<PrinterId>) {
             val infos = printerIds.mapNotNull { pid ->
                 store.getById(pid.localId)?.let { buildPrinterInfo(it) }
             }
-            addPrinters(infos)
+            if (infos.isNotEmpty()) {
+                mainHandler.post { addPrinters(infos) }
+            }
         }
 
         override fun onStartPrinterStateTracking(printerId: PrinterId) {
-            val config = store.getById(printerId.localId) ?: return
-            addPrinters(listOf(buildPrinterInfo(config)))
+            val config = store.getById(printerId.localId) ?: store.getDefault() ?: return
+            mainHandler.post { addPrinters(listOf(buildPrinterInfo(config))) }
         }
 
         override fun onStopPrinterStateTracking(printerId: PrinterId) {}
 
-        override fun onDestroy() {}
+        override fun onDestroy() {
+            delayedPublish?.let { mainHandler.removeCallbacks(it) }
+            delayedPublish = null
+        }
+
+        private fun publishSavedPrinters() {
+            runCatching {
+                val infos = store.list().map { buildPrinterInfo(it) }
+                if (infos.isNotEmpty()) {
+                    addPrinters(infos)
+                }
+            }
+        }
 
         private fun buildPrinterInfo(config: PrinterConfig): PrinterInfo {
             val id = generatePrinterId(config.id)
@@ -157,6 +186,7 @@ class UniversalPrintService : PrintService() {
 
             val suffix = if (config.isDefault) " ★" else ""
             return PrinterInfo.Builder(id, "${config.name}$suffix", PrinterInfo.STATUS_IDLE)
+                .setIconResourceId(R.drawable.ic_printer)
                 .setDescription("${config.brand.label} • ${config.ip}:${config.port}")
                 .setCapabilities(caps)
                 .build()
