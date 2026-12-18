@@ -47,8 +47,7 @@ object PrintSender {
         options: JobOptions
     ): Result<Unit> = runCatching {
         val header = buildPjlHeader(printer, options).toByteArray(StandardCharsets.US_ASCII)
-        val footer = "%-12345X@PJL EOJ
-%-12345X".toByteArray(StandardCharsets.US_ASCII)
+        val footer = "\u001b%-12345X@PJL EOJ\r\n\u001b%-12345X".toByteArray(StandardCharsets.US_ASCII)
 
         Socket().use { socket ->
             socket.connect(InetSocketAddress(printer.ip.trim(), printer.port), 6000)
@@ -64,67 +63,50 @@ object PrintSender {
 
     private fun buildPjlHeader(printer: PrinterConfig, options: JobOptions): String {
         val sb = StringBuilder()
-        sb.append("%-12345X@PJL JOB NAME="").append(options.jobName.replace(""", "")).append(""
-")
-        sb.append("@PJL SET COPIES=").append(options.copies.coerceAtLeast(1)).append("
-")
+        sb.append("\u001b%-12345X@PJL JOB NAME=\"").append(options.jobName.replace("\"", "")).append("\"\r\n")
+        sb.append("@PJL SET COPIES=").append(options.copies.coerceAtLeast(1)).append("\r\n")
 
         // Duplex
         when (options.duplexMode) {
             1 -> {
-                sb.append("@PJL SET DUPLEX=ON
-")
-                sb.append("@PJL SET BINDING=LONGEDGE
-")
+                sb.append("@PJL SET DUPLEX=ON\r\n")
+                sb.append("@PJL SET BINDING=LONGEDGE\r\n")
             }
             2 -> {
-                sb.append("@PJL SET DUPLEX=ON
-")
-                sb.append("@PJL SET BINDING=SHORTEDGE
-")
+                sb.append("@PJL SET DUPLEX=ON\r\n")
+                sb.append("@PJL SET BINDING=SHORTEDGE\r\n")
             }
-            else -> sb.append("@PJL SET DUPLEX=OFF
-")
+            else -> sb.append("@PJL SET DUPLEX=OFF\r\n")
         }
 
         // Paper Size
-        sb.append("@PJL SET PAPER=").append(options.mediaName).append("
-")
+        sb.append("@PJL SET PAPER=").append(options.mediaName).append("\r\n")
 
         // Tray
         if (options.tray != PaperTray.AUTO) {
-            sb.append("@PJL SET MEDIASOURCE=").append(options.tray.pjlValue).append("
-")
+            sb.append("@PJL SET MEDIASOURCE=").append(options.tray.pjlValue).append("\r\n")
         }
 
         // Color / Mono hints
         if (!options.color) {
-            sb.append("@PJL SET RENDERMODE=GRAYSCALE
-")
+            sb.append("@PJL SET RENDERMODE=GRAYSCALE\r\n")
         } else {
-            sb.append("@PJL SET RENDERMODE=COLOR
-")
+            sb.append("@PJL SET RENDERMODE=COLOR\r\n")
         }
 
         // Accounting / User Code per vendor (best-effort standard PJL directives)
         val code = options.userCode.ifBlank { printer.userCode }.trim()
         if (code.isNotEmpty()) {
             when (printer.brand) {
-                PrinterBrand.RICOH -> sb.append("@PJL SET USERCODE="").append(code).append(""
-")
-                PrinterBrand.XEROX -> sb.append("@PJL COMMENT XRXbegin;JBA_USERID=").append(code).append(";XRXend
-")
-                PrinterBrand.KYOCERA -> sb.append("@PJL SET ACCOUNT="").append(code).append(""
-")
-                PrinterBrand.TOSHIBA -> sb.append("@PJL SET DEPARTMENTCODE="").append(code).append(""
-")
-                else -> sb.append("@PJL SET USERCODE="").append(code).append(""
-")
+                PrinterBrand.RICOH -> sb.append("@PJL SET USERCODE=\"").append(code).append("\"\r\n")
+                PrinterBrand.XEROX -> sb.append("@PJL COMMENT XRXbegin;JBA_USERID=").append(code).append(";XRXend\r\n")
+                PrinterBrand.KYOCERA -> sb.append("@PJL SET ACCOUNT=\"").append(code).append("\"\r\n")
+                PrinterBrand.TOSHIBA -> sb.append("@PJL SET DEPARTMENTCODE=\"").append(code).append("\"\r\n")
+                else -> sb.append("@PJL SET USERCODE=\"").append(code).append("\"\r\n")
             }
         }
 
-        sb.append("@PJL ENTER LANGUAGE=PDF
-")
+        sb.append("@PJL ENTER LANGUAGE=PDF\r\n")
         return sb.toString()
     }
 
@@ -156,7 +138,6 @@ object PrintSender {
             if (code !in 200..299) {
                 throw IllegalStateException("IPP HTTP error: $code")
             }
-            // Validate IPP status-code bytes (bytes 2..3 of IPP response)
             val resp = conn.inputStream.readBytes()
             if (resp.size >= 4) {
                 val status = ((resp[2].toInt() and 0xFF) shl 8) or (resp[3].toInt() and 0xFF)
