@@ -5,21 +5,26 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.fixprint.plugin.data.OrientationOption
 import com.fixprint.plugin.data.PageFilterOption
 import com.fixprint.plugin.data.PageMarginOption
 import com.fixprint.plugin.data.PaperSizeOption
 import com.fixprint.plugin.data.PictureSizeOption
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
 
 data class ComposeConfig(
     val paperSize: PaperSizeOption = PaperSizeOption.A4,
@@ -38,8 +43,11 @@ object PdfComposer {
     private const val MM_TO_PT = 72f / 25.4f
     private const val MAX_DIM = 2200
 
+    @Volatile
+    var lastDecodeError: String? = null
+
     fun isPdf(context: Context, uri: Uri): Boolean {
-        val mime = context.contentResolver.getType(uri) ?: ""
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: ""
         return mime.equals("application/pdf", ignoreCase = true) || uri.toString().lowercase().endsWith(".pdf")
     }
 
@@ -82,8 +90,8 @@ object PdfComposer {
                 cfg.paperSize == PaperSizeOption.A4 &&
                 cfg.orientation == OrientationOption.AUTO
             if (fastDirect) {
-                return context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("تعذر قراءة ملف PDF")
+                return readUriBytes(context, uri)
+                    ?: throw IllegalStateException("تعذر قراءة ملف PDF: ${lastDecodeError ?: "غير معروف"}")
             }
             return recomposePdf(context, uri, cfg)
         }
@@ -180,7 +188,9 @@ object PdfComposer {
                 }
                 pdf.finishPage(page)
             }
-            if (outIdx == 1) throw IllegalStateException("تعذر قراءة الصورة")
+            if (outIdx == 1) {
+                throw IllegalStateException("تعذر قراءة الصورة (${lastDecodeError ?: "سبب غير معروف"})")
+            }
             val out = ByteArrayOutputStream()
             pdf.writeTo(out)
             return out.toByteArray()
@@ -274,16 +284,73 @@ object PdfComposer {
         drawBitmapFit(canvas, bmp, RectF(left, top, left + boxW.coerceAtMost(pw), top + boxH.coerceAtMost(ph)))
     }
 
+    private fun readUriBytes(context: Context, uri: Uri): ByteArray? {
+        val fromStream = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        }.onFailure { lastDecodeError = "openInputStream: ${it.javaClass.simpleName}: ${it.message}" }.getOrNull()
+        if (fromStream != null && fromStream.isNotEmpty()) return fromStream
+
+        val fromFd = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                FileInputStream(pfd.fileDescriptor).use { it.readBytes() }
+            }
+        }.onFailure { lastDecodeError = "openFileDescriptor: ${it.javaClass.simpleName}: ${it.message}" }.getOrNull()
+        if (fromFd != null && fromFd.isNotEmpty()) return fromFd
+
+        if (lastDecodeError == null) {
+            lastDecodeError = "الملف فارغ أو تعذر فتحه"
+        }
+        return null
+    }
+
     fun decodeAndRotateBitmap(context: Context, uri: Uri): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
-        } ?: return null
-        val opts = BitmapFactory.Options().apply { inSampleSize = calcSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIM) }
-        val raw = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, opts)
-        } ?: return null
-        val rot = readExifRotation(context, uri)
+        lastDecodeError = null
+        val bytes = readUriBytes(context, uri) ?: return null
+
+        // Android 9+ (API 28+): ImageDecoder handles JPEG, PNG, WEBP, HEIC & EXIF rotation natively
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
+                val src = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    val maxSide = maxOf(w, h)
+                    if (maxSide > MAX_DIM) {
+                        val ratio = MAX_DIM.toFloat() / maxSide.toFloat()
+                        decoder.setTargetSize(
+                            (w * ratio).toInt().coerceAtLeast(1),
+                            (h * ratio).toInt().coerceAtLeast(1)
+                        )
+                    }
+                }
+            }.onFailure {
+                lastDecodeError = "ImageDecoder: ${it.javaClass.simpleName}: ${it.message}"
+            }.getOrNull()
+            if (decoded != null) return decoded
+        }
+
+        // Fallback: single-read ByteArray with BitmapFactory + EXIF rotation
+        val raw = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = calcSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIM)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        }.onFailure {
+            lastDecodeError = "BitmapFactory: ${it.javaClass.simpleName}: ${it.message}"
+        }.getOrNull()
+
+        if (raw == null) {
+            if (lastDecodeError == null) {
+                lastDecodeError = "BitmapFactory returned null (${bytes.size} bytes)"
+            }
+            return null
+        }
+
+        val rot = readExifRotation(bytes)
         if (rot == 0f) return raw
         val m = Matrix().apply { postRotate(rot) }
         val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
@@ -303,15 +370,15 @@ object PdfComposer {
         return s.coerceAtLeast(1)
     }
 
-    private fun readExifRotation(context: Context, uri: Uri): Float = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
+    private fun readExifRotation(bytes: ByteArray): Float = runCatching {
+        ByteArrayInputStream(bytes).use { stream ->
             when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270f
                 else -> 0f
             }
-        } ?: 0f
+        }
     }.getOrDefault(0f)
 
     private fun copyToCache(context: Context, uri: Uri, filename: String): File? = runCatching {
