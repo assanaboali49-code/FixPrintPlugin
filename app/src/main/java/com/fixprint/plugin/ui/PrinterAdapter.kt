@@ -13,6 +13,9 @@ class PrinterAdapter(
     private var items: List<PrinterConfig>,
     private val onSetDefault: (PrinterConfig) -> Unit,
     private val onTest: (PrinterConfig) -> Unit,
+    private val onSnmp: (PrinterConfig) -> Unit,
+    private val onTestPage: (PrinterConfig) -> Unit,
+    private val onEws: (PrinterConfig) -> Unit,
     private val onEdit: (PrinterConfig) -> Unit,
     private val onDelete: (PrinterConfig) -> Unit
 ) : RecyclerView.Adapter<PrinterAdapter.VH>() {
@@ -28,14 +31,15 @@ class PrinterAdapter(
         val tvDetails: TextView = view.findViewById(R.id.tvDetails)
         val btnSetDefault: Button = view.findViewById(R.id.btnSetDefault)
         val btnTest: Button = view.findViewById(R.id.btnTest)
+        val btnSnmp: Button = view.findViewById(R.id.btnSnmp)
+        val btnTestPage: Button = view.findViewById(R.id.btnTestPage)
+        val btnEws: Button = view.findViewById(R.id.btnEws)
         val btnEdit: Button = view.findViewById(R.id.btnEdit)
         val btnDelete: Button = view.findViewById(R.id.btnDelete)
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_printer, parent, false)
-        return VH(view)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_printer, parent, false))
 
     override fun getItemCount(): Int = items.size
 
@@ -49,6 +53,9 @@ class PrinterAdapter(
 
         holder.btnSetDefault.setOnClickListener { onSetDefault(p) }
         holder.btnTest.setOnClickListener { onTest(p) }
+        holder.btnSnmp.setOnClickListener { onSnmp(p) }
+        holder.btnTestPage.setOnClickListener { onTestPage(p) }
+        holder.btnEws.setOnClickListener { onEws(p) }
         holder.btnEdit.setOnClickListener { onEdit(p) }
         holder.btnDelete.setOnClickListener { onDelete(p) }
     }

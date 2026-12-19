@@ -3,6 +3,5 @@
     <string name="app_name">FixPrint طباعة</string>
     <string name="print_service_name">FixPrint Universal Print</string>
     <string name="advanced_options_title">خيارات الطباعة المتقدمة</string>
-    <string name="no_printers_yet">مفيش طابعات محفوظة لسه.
-اضغط "إضافة طابعة" أو "بحث على الشبكة".</string>
+    <string name="no_printers_yet">مفيش طابعات محفوظة لسه.\nاضغط \"إضافة طابعة\" أو \"بحث على الشبكة\".</string>
 </resources>

@@ -13,7 +13,7 @@
             android:id="@+id/etName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="اسم الطابعة (مثال: Xerox C8070 مكتب)"
+            android:hint="اسم الطابعة (مثال: Xerox C8070)"
             android:inputType="text" />
 
         <EditText
@@ -71,7 +71,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="كود الحساب / PIN (اختياري - Accounting ID)"
+            android:hint="كود الحساب / PIN (اختياري)"
             android:inputType="text" />
 
         <CheckBox

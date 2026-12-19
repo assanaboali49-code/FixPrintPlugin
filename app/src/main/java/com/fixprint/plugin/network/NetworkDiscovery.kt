@@ -16,14 +16,9 @@ class NetworkDiscovery(context: Context) {
     private val foundHosts = mutableSetOf<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun discover(
-        durationMs: Long = 6000L,
-        onFound: (PrinterConfig) -> Unit,
-        onFinished: () -> Unit
-    ) {
+    fun discover(durationMs: Long = 6000L, onFound: (PrinterConfig) -> Unit, onFinished: () -> Unit) {
         stop()
         foundHosts.clear()
-
         val types = listOf("_ipp._tcp.", "_pdl-datastream._tcp.")
         for (serviceType in types) {
             val listener = object : NsdManager.DiscoveryListener {
@@ -32,7 +27,6 @@ class NetworkDiscovery(context: Context) {
                 override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
                 override fun onDiscoveryStopped(serviceType: String) {}
                 override fun onServiceLost(service: NsdServiceInfo) {}
-
                 override fun onServiceFound(service: NsdServiceInfo) {
                     runCatching {
                         nsdManager.resolveService(service, object : NsdManager.ResolveListener {
@@ -40,7 +34,6 @@ class NetworkDiscovery(context: Context) {
                             override fun onServiceResolved(info: NsdServiceInfo) {
                                 val ip = info.host?.hostAddress ?: return
                                 if (!foundHosts.add(ip)) return
-
                                 val name = info.serviceName ?: "Printer $ip"
                                 val isIpp = serviceType.startsWith("_ipp")
                                 val config = PrinterConfig(
@@ -58,11 +51,8 @@ class NetworkDiscovery(context: Context) {
                 }
             }
             activeListeners.add(listener)
-            runCatching {
-                nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
-            }
+            runCatching { nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener) }
         }
-
         mainHandler.postDelayed({
             stop()
             onFinished()
@@ -70,9 +60,7 @@ class NetworkDiscovery(context: Context) {
     }
 
     fun stop() {
-        for (listener in activeListeners) {
-            runCatching { nsdManager.stopServiceDiscovery(listener) }
-        }
+        for (l in activeListeners) runCatching { nsdManager.stopServiceDiscovery(l) }
         activeListeners.clear()
     }
 

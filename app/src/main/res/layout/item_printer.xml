@@ -46,44 +46,74 @@
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
-        <LinearLayout
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="6dp"
+            android:scrollbars="none">
 
-            <Button
-                android:id="@+id/btnSetDefault"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="تعيين كافتراضية"
-                android:textSize="12sp" />
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnTest"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="اختبار"
-                android:textSize="12sp" />
+                <Button
+                    android:id="@+id/btnSetDefault"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="افتراضية"
+                    android:textSize="11sp" />
 
-            <Button
-                android:id="@+id/btnEdit"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="تعديل"
-                android:textSize="12sp" />
+                <Button
+                    android:id="@+id/btnTest"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="اختبار"
+                    android:textSize="11sp" />
 
-            <Button
-                android:id="@+id/btnDelete"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="حذف"
-                android:textColor="@color/danger"
-                android:textSize="12sp" />
-        </LinearLayout>
+                <Button
+                    android:id="@+id/btnSnmp"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="الحبر والعداد"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnTestPage"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="صفحة CMYK"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnEws"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ويب الماكينة"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnEdit"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="تعديل"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnDelete"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="حذف"
+                    android:textColor="@color/danger"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

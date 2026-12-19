@@ -24,6 +24,67 @@ enum class PaperTray(val label: String, val pjlValue: String) {
     BYPASS("التغذية اليدوية (Bypass / MP)", "MANUAL")
 }
 
+enum class PaperSizeOption(
+    val label: String,
+    val widthMm: Float,
+    val heightMm: Float,
+    val pjlName: String,
+    val ippMedia: String
+) {
+    A4("A4 (21×29.7 سم)", 210f, 297f, "A4", "iso_a4_210x297mm"),
+    A3("A3 (29.7×42 سم)", 297f, 420f, "A3", "iso_a3_297x420mm"),
+    SRA3("SRA3 (32×45 سم)", 320f, 450f, "SRA3", "iso_sra3_320x450mm"),
+    SUPER_32X48("32×48 سم (Super A3)", 320f, 480f, "CUSTOM", "custom_32x48cm_320x480mm"),
+    A5("A5 (14.8×21 سم)", 148f, 210f, "A5", "iso_a5_148x210mm"),
+    LETTER("Letter (21.6×27.9 سم)", 215.9f, 279.4f, "LETTER", "na_letter_8.5x11in"),
+    LEGAL("Legal (21.6×35.6 سم)", 215.9f, 355.6f, "LEGAL", "na_legal_8.5x14in"),
+    CUSTOM("مقاس مخصص (Custom Size)", 210f, 297f, "CUSTOM", "custom")
+}
+
+enum class PictureSizeOption(val label: String, val widthMm: Float, val heightMm: Float) {
+    FIT_PAGE("ملائمة الورقة (Fit to page)", 0f, 0f),
+    ORIGINAL("الحجم الأصلي (Original)", -1f, -1f),
+    CM_9X13("9×13 سم (3½\"×5\")", 90f, 130f),
+    CM_10X15("10×15 سم (4\"×6\")", 100f, 150f),
+    CM_13X18("13×18 سم (5\"×7\")", 130f, 180f),
+    CM_20X25("20×25 سم (8\"×10\")", 200f, 250f),
+    CM_20X30("20×30 سم (8\"×12\")", 200f, 300f),
+    CM_28X36("28×36 سم (11\"×14\")", 280f, 360f),
+    CM_32X48("32×48 سم", 320f, 480f)
+}
+
+enum class PageMarginOption(val label: String, val mm: Float) {
+    NONE("بدون هوامش (0 مم)", 0f),
+    NARROW("ضيق (5 مم)", 5f),
+    NORMAL("عادي (10 مم)", 10f),
+    WIDE("واسع (18 مم)", 18f)
+}
+
+enum class OrientationOption(val label: String) {
+    AUTO("تلقائي (Auto)"),
+    PORTRAIT("رأسي (Portrait)"),
+    LANDSCAPE("أفقي (Landscape)")
+}
+
+enum class ColorModeOption(val label: String) {
+    COLOR("ألوان (Color)"),
+    GRAYSCALE("رمادي (Grayscale)"),
+    MONOCHROME("أبيض وأسود (B&W)")
+}
+
+enum class DuplexOption(val label: String, val code: Int) {
+    NONE("وجه واحد (One-sided)", 0),
+    LONG_EDGE("وش وضهر - حافة طويلة", 1),
+    SHORT_EDGE("وش وضهر - حافة قصيرة", 2)
+}
+
+enum class PageFilterOption(val label: String) {
+    ALL("كل الصفحات (All)"),
+    RANGE("نطاق مخصص (Range)"),
+    ODD("فردية فقط (Odd)"),
+    EVEN("زوجية فقط (Even)")
+}
+
 data class PrinterConfig(
     val id: String,
     val name: String,
@@ -35,4 +96,19 @@ data class PrinterConfig(
     val defaultTray: PaperTray = PaperTray.AUTO,
     val userCode: String = "",
     val isDefault: Boolean = false
+)
+
+data class PrintPreset(
+    val id: String,
+    val name: String,
+    val paperSize: PaperSizeOption = PaperSizeOption.A4,
+    val customWidthMm: Float = 320f,
+    val customHeightMm: Float = 480f,
+    val pictureSize: PictureSizeOption = PictureSizeOption.FIT_PAGE,
+    val nUp: Int = 1,
+    val margin: PageMarginOption = PageMarginOption.NARROW,
+    val orientation: OrientationOption = OrientationOption.AUTO,
+    val colorMode: ColorModeOption = ColorModeOption.COLOR,
+    val duplex: DuplexOption = DuplexOption.NONE,
+    val tray: PaperTray = PaperTray.AUTO
 )

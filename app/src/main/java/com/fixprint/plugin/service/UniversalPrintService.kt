@@ -11,6 +11,7 @@ import android.printservice.PrintJob
 import android.printservice.PrintService
 import android.printservice.PrinterDiscoverySession
 import com.fixprint.plugin.R
+import com.fixprint.plugin.data.PaperSizeOption
 import com.fixprint.plugin.data.PaperTray
 import com.fixprint.plugin.data.PrinterConfig
 import com.fixprint.plugin.data.PrinterStore
@@ -28,6 +29,9 @@ class UniversalPrintService : PrintService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var store: PrinterStore
 
+    private val mediaSra3 = PrintAttributes.MediaSize("SRA3", "SRA3 (32×45 cm)", 12598, 17717)
+    private val media32x48 = PrintAttributes.MediaSize("CM_32X48", "32×48 cm", 12598, 18898)
+
     override fun onCreate() {
         super.onCreate()
         store = PrinterStore(this)
@@ -39,9 +43,7 @@ class UniversalPrintService : PrintService() {
         super.onDestroy()
     }
 
-    override fun onCreatePrinterDiscoverySession(): PrinterDiscoverySession {
-        return SavedPrinterDiscoverySession()
-    }
+    override fun onCreatePrinterDiscoverySession(): PrinterDiscoverySession = SavedPrinterDiscoverySession()
 
     override fun onRequestCancelPrintJob(printJob: PrintJob) {
         printJob.cancel()
@@ -54,12 +56,10 @@ class UniversalPrintService : PrintService() {
             printJob.fail("لا توجد طابعة محفوظة")
             return
         }
-
         val docData: ParcelFileDescriptor = printJob.document.data ?: run {
             printJob.fail("تعذر قراءة بيانات الطباعة")
             return
         }
-
         printJob.start()
 
         val info = printJob.info
@@ -70,11 +70,14 @@ class UniversalPrintService : PrintService() {
         }.getOrDefault(printer.defaultTray)
         val advUserCode = info.getAdvancedStringOption("user_code") ?: printer.userCode
 
-        val mediaName = when (attrs?.mediaSize) {
-            PrintAttributes.MediaSize.ISO_A3 -> "A3"
-            PrintAttributes.MediaSize.NA_LETTER -> "LETTER"
-            PrintAttributes.MediaSize.NA_LEGAL -> "LEGAL"
-            else -> "A4"
+        val paperSize = when (attrs?.mediaSize?.id) {
+            PrintAttributes.MediaSize.ISO_A3.id -> PaperSizeOption.A3
+            mediaSra3.id -> PaperSizeOption.SRA3
+            media32x48.id -> PaperSizeOption.SUPER_32X48
+            PrintAttributes.MediaSize.ISO_A5.id -> PaperSizeOption.A5
+            PrintAttributes.MediaSize.NA_LETTER.id -> PaperSizeOption.LETTER
+            PrintAttributes.MediaSize.NA_LEGAL.id -> PaperSizeOption.LEGAL
+            else -> PaperSizeOption.A4
         }
 
         val duplexMode = when (attrs?.duplexMode) {
@@ -82,7 +85,6 @@ class UniversalPrintService : PrintService() {
             PrintAttributes.DUPLEX_MODE_SHORT_EDGE -> 2
             else -> 0
         }
-
         val color = attrs?.colorMode != PrintAttributes.COLOR_MODE_MONOCHROME
 
         val jobOptions = JobOptions(
@@ -90,7 +92,7 @@ class UniversalPrintService : PrintService() {
             copies = info.copies.coerceAtLeast(1),
             color = color,
             duplexMode = duplexMode,
-            mediaName = mediaName,
+            paperSize = paperSize,
             tray = advTray,
             userCode = advUserCode
         )
@@ -104,14 +106,10 @@ class UniversalPrintService : PrintService() {
                 return@launch
             }
             runCatching { docData.close() }
-
             val result = PrintSender.sendPdf(printer, pdfBytes, jobOptions)
             mainHandler.post {
-                if (result.isSuccess) {
-                    printJob.complete()
-                } else {
-                    printJob.fail("فشل الإرسال لـ ${printer.ip}: ${result.exceptionOrNull()?.message}")
-                }
+                if (result.isSuccess) printJob.complete()
+                else printJob.fail("فشل الإرسال لـ ${printer.ip}: ${result.exceptionOrNull()?.message}")
             }
         }
     }
@@ -133,12 +131,8 @@ class UniversalPrintService : PrintService() {
         }
 
         override fun onValidatePrinters(printerIds: MutableList<PrinterId>) {
-            val infos = printerIds.mapNotNull { pid ->
-                store.getById(pid.localId)?.let { buildPrinterInfo(it) }
-            }
-            if (infos.isNotEmpty()) {
-                mainHandler.post { addPrinters(infos) }
-            }
+            val infos = printerIds.mapNotNull { pid -> store.getById(pid.localId)?.let { buildPrinterInfo(it) } }
+            if (infos.isNotEmpty()) mainHandler.post { addPrinters(infos) }
         }
 
         override fun onStartPrinterStateTracking(printerId: PrinterId) {
@@ -156,9 +150,7 @@ class UniversalPrintService : PrintService() {
         private fun publishSavedPrinters() {
             runCatching {
                 val infos = store.list().map { buildPrinterInfo(it) }
-                if (infos.isNotEmpty()) {
-                    addPrinters(infos)
-                }
+                if (infos.isNotEmpty()) addPrinters(infos)
             }
         }
 
@@ -167,6 +159,9 @@ class UniversalPrintService : PrintService() {
             val caps = PrinterCapabilitiesInfo.Builder(id)
                 .addMediaSize(PrintAttributes.MediaSize.ISO_A4, true)
                 .addMediaSize(PrintAttributes.MediaSize.ISO_A3, false)
+                .addMediaSize(mediaSra3, false)
+                .addMediaSize(media32x48, false)
+                .addMediaSize(PrintAttributes.MediaSize.ISO_A5, false)
                 .addMediaSize(PrintAttributes.MediaSize.NA_LETTER, false)
                 .addMediaSize(PrintAttributes.MediaSize.NA_LEGAL, false)
                 .addResolution(PrintAttributes.Resolution("300dpi", "300 DPI", 300, 300), true)

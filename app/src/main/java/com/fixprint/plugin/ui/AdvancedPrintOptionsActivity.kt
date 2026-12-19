@@ -25,18 +25,12 @@ class AdvancedPrintOptionsActivity : AppCompatActivity() {
         val jobInfo = intent.getParcelableExtra<PrintJobInfo>(PrintService.EXTRA_PRINT_JOB_INFO)
         val store = PrinterStore(this)
         val printer = store.getById(jobInfo?.printerId?.localId ?: "") ?: store.getDefault()
-
-        findViewById<TextView>(R.id.tvAdvPrinterName).text =
-            printer?.name ?: "خيارات المهمة الحالية"
+        findViewById<TextView>(R.id.tvAdvPrinterName).text = printer?.name ?: "خيارات المهمة الحالية"
 
         val spTray = findViewById<Spinner>(R.id.spAdvTray)
         val trays = PaperTray.values()
         spTray.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, trays.map { it.label })
-
-        val existingTray = jobInfo?.getAdvancedStringOption("tray")
-            ?.let { runCatching { PaperTray.valueOf(it) }.getOrNull() }
-            ?: printer?.defaultTray
-            ?: PaperTray.AUTO
+        val existingTray = jobInfo?.getAdvancedStringOption("tray")?.let { runCatching { PaperTray.valueOf(it) }.getOrNull() } ?: printer?.defaultTray ?: PaperTray.AUTO
         spTray.setSelection(trays.indexOf(existingTray))
 
         val etUserCode = findViewById<EditText>(R.id.etAdvUserCode)
@@ -46,7 +40,6 @@ class AdvancedPrintOptionsActivity : AppCompatActivity() {
             setResult(Activity.RESULT_CANCELED)
             finish()
         }
-
         findViewById<Button>(R.id.btnAdvSave).setOnClickListener {
             val safeJobInfo = jobInfo ?: run {
                 setResult(Activity.RESULT_CANCELED)
@@ -54,14 +47,9 @@ class AdvancedPrintOptionsActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val builder = PrintJobInfo.Builder(safeJobInfo)
-            val selectedTray = trays[spTray.selectedItemPosition]
-            builder.putAdvancedOption("tray", selectedTray.name)
+            builder.putAdvancedOption("tray", trays[spTray.selectedItemPosition].name)
             builder.putAdvancedOption("user_code", etUserCode.text.toString().trim())
-
-            val resultIntent = Intent().apply {
-                putExtra(PrintService.EXTRA_PRINT_JOB_INFO, builder.build())
-            }
-            setResult(Activity.RESULT_OK, resultIntent)
+            setResult(Activity.RESULT_OK, Intent().putExtra(PrintService.EXTRA_PRINT_JOB_INFO, builder.build()))
             finish()
         }
     }

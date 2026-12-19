@@ -28,7 +28,9 @@ import com.fixprint.plugin.data.PrinterStore
 import com.fixprint.plugin.network.JobOptions
 import com.fixprint.plugin.network.NetworkDiscovery
 import com.fixprint.plugin.network.PrintSender
-import com.fixprint.plugin.util.ImageToPdfConverter
+import com.fixprint.plugin.network.SnmpClient
+import com.fixprint.plugin.util.PdfComposer
+import com.fixprint.plugin.util.TestPageGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,10 +48,34 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDiscoveryStatus: TextView
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val pickFileLauncher = registerForActivityResult(
+    private var idCardFront: Uri? = null
+
+    private val pickFilesLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            val intent = Intent(this, PrintPreviewActivity::class.java).apply {
+                putParcelableArrayListExtra("uris", ArrayList(uris))
+            }
+            startActivity(intent)
+        }
+    }
+
+    private val pickIdFrontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        if (uri != null) sendUriToDefaultPrinter(uri)
+        if (uri != null) {
+            idCardFront = uri
+            Toast.makeText(this, "اختر صورة ضهر البطاقة الآن", Toast.LENGTH_SHORT).show()
+            pickIdBackLauncher.launch(arrayOf("image/*"))
+        }
+    }
+
+    private val pickIdBackLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { backUri: Uri? ->
+        val frontUri = idCardFront ?: return@registerForActivityResult
+        if (backUri != null) printIdCard(frontUri, backUri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,7 +84,6 @@ class MainActivity : AppCompatActivity() {
 
         store = PrinterStore(this)
         discovery = NetworkDiscovery(this)
-
         tvEmpty = findViewById(R.id.tvEmptyState)
         tvDiscoveryStatus = findViewById(R.id.tvDiscoveryStatus)
 
@@ -72,6 +97,12 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "تم تعيين ${it.name} كطابعة افتراضية", Toast.LENGTH_SHORT).show()
             },
             onTest = { testPrinter(it) },
+            onSnmp = { querySnmp(it) },
+            onTestPage = { sendCmykTestPage(it) },
+            onEws = {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://${it.ip}"))) }
+                    .onFailure { Toast.makeText(this, "تعذر فتح المتصفح", Toast.LENGTH_SHORT).show() }
+            },
             onEdit = { showAddEditDialog(it) },
             onDelete = {
                 store.delete(it.id)
@@ -81,32 +112,27 @@ class MainActivity : AppCompatActivity() {
         rv.adapter = adapter
 
         findViewById<Button>(R.id.btnEnablePlugin).setOnClickListener {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_PRINT_SETTINGS))
-            }.onFailure {
-                Toast.makeText(this, "افتح الإعدادات ← الطباعة ← فعّل FixPrint", Toast.LENGTH_LONG).show()
-            }
+            runCatching { startActivity(Intent(Settings.ACTION_PRINT_SETTINGS)) }
+                .onFailure { Toast.makeText(this, "افتح الإعدادات ← الطباعة ← فعّل FixPrint", Toast.LENGTH_LONG).show() }
         }
-
         findViewById<Button>(R.id.btnQuickPrint).setOnClickListener {
-            pickFileLauncher.launch(arrayOf("application/pdf", "image/*"))
+            pickFilesLauncher.launch(arrayOf("application/pdf", "image/*"))
         }
-
-        findViewById<Button>(R.id.btnAddPrinter).setOnClickListener {
-            showAddEditDialog(null)
+        findViewById<Button>(R.id.btnIdCard).setOnClickListener {
+            if (store.getDefault() == null) {
+                Toast.makeText(this, "أضف طابعة أولاً", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            Toast.makeText(this, "اختر صورة وش البطاقة أولاً", Toast.LENGTH_SHORT).show()
+            pickIdFrontLauncher.launch(arrayOf("image/*"))
         }
-
-        findViewById<Button>(R.id.btnDiscover).setOnClickListener {
-            runDiscovery()
+        findViewById<Button>(R.id.btnScan).setOnClickListener {
+            startActivity(Intent(this, ScanActivity::class.java))
         }
+        findViewById<Button>(R.id.btnAddPrinter).setOnClickListener { showAddEditDialog(null) }
+        findViewById<Button>(R.id.btnDiscover).setOnClickListener { runDiscovery() }
 
         refreshList()
-        handleIncomingShare(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handleIncomingShare(intent)
     }
 
     override fun onDestroy() {
@@ -115,42 +141,88 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND) {
-            @Suppress("DEPRECATION")
-            val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
-            sendUriToDefaultPrinter(uri)
-        }
-    }
-
     private fun refreshList() {
         val list = store.list()
         adapter.update(list)
         tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
+    private fun printIdCard(front: Uri, back: Uri) {
+        val printer = store.getDefault() ?: return
+        Toast.makeText(this, "جاري تجهيز البطاقة وش وضهر على A4...", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = PdfComposer.composeIdCardPdf(this@MainActivity, front, back)
+                    val opts = JobOptions(jobName = "ID Card", tray = printer.defaultTray, userCode = printer.userCode)
+                    PrintSender.sendPdf(printer, bytes, opts).getOrThrow()
+                }
+            }
+            Toast.makeText(
+                this@MainActivity,
+                if (res.isSuccess) "تم إرسال البطاقة للطباعة" else "خطأ: ${res.exceptionOrNull()?.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun sendCmykTestPage(printer: PrinterConfig) {
+        Toast.makeText(this, "جاري إرسال صفحة اختبار CMYK...", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val pdfBytes = TestPageGenerator.generateCmykTestPdf(printer.name, printer.ip)
+                PrintSender.sendPdf(printer, pdfBytes, JobOptions(jobName = "FixPrint CMYK Test", userCode = printer.userCode))
+            }
+            Toast.makeText(
+                this@MainActivity,
+                if (res.isSuccess) "تم إرسال صفحة اختبار CMYK" else "فشل الإرسال: ${res.exceptionOrNull()?.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun querySnmp(printer: PrinterConfig) {
+        Toast.makeText(this, "جاري قراءة الحبر والعداد عبر SNMP...", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { SnmpClient.queryStatus(printer.ip) }
+            val msg = res.getOrNull()?.let { report ->
+                val sb = StringBuilder()
+                sb.append("الموديل:\n").append(report.description).append("\n\n")
+                sb.append("إجمالي العداد: ").append(report.totalPages?.toString() ?: "غير متاح").append("\n\n")
+                if (report.supplies.isNotEmpty()) {
+                    sb.append("مستويات الحبر والمستهلكات:\n")
+                    for ((k, v) in report.supplies) sb.append("• ").append(k).append(": ").append(v).append("\n")
+                } else {
+                    sb.append("لم يتم العثور على قراءات حبر (تأكد من تفعيل SNMP v1 public).")
+                }
+                sb.toString()
+            } ?: "تعذرت القراءة: ${res.exceptionOrNull()?.message}"
+
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("حالة ${printer.name}")
+                .setMessage(msg)
+                .setPositiveButton("حسناً", null)
+                .show()
+        }
+    }
+
     private fun runDiscovery() {
         tvDiscoveryStatus.visibility = View.VISIBLE
         tvDiscoveryStatus.text = "جاري البحث عن الطابعات على شبكة الواي فاي..."
         var foundCount = 0
-
         discovery.discover(
             durationMs = 6000L,
             onFound = { config ->
                 foundCount++
-                val exists = store.list().any { it.ip == config.ip }
-                if (!exists) {
+                if (store.list().none { it.ip == config.ip }) {
                     store.save(config)
                     refreshList()
                 }
                 tvDiscoveryStatus.text = "تم اكتشاف $foundCount طابعة..."
             },
             onFinished = {
-                tvDiscoveryStatus.text = if (foundCount > 0) {
-                    "انتهى البحث — تم العثور على $foundCount طابعة"
-                } else {
-                    "لم يتم العثور على طابعات تلقائيًا. يمكنك الإضافة يدويًا بالـ IP."
-                }
+                tvDiscoveryStatus.text = if (foundCount > 0) "انتهى البحث — تم العثور على $foundCount طابعة"
+                else "لم يتم العثور على طابعات تلقائيًا. يمكنك الإضافة يدويًا بالـ IP."
             }
         )
     }
@@ -159,51 +231,11 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "جاري اختبار الاتصال بـ ${printer.ip}:${printer.port}...", Toast.LENGTH_SHORT).show()
         scope.launch {
             val res = withContext(Dispatchers.IO) { PrintSender.testConnection(printer) }
-            if (res.isSuccess) {
-                Toast.makeText(
-                    this@MainActivity,
-                    "متصلة! زمن الاستجابة: ${res.getOrNull()} ms",
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                Toast.makeText(
-                    this@MainActivity,
-                    "فشل الاتصال: ${res.exceptionOrNull()?.message}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
-    private fun sendUriToDefaultPrinter(uri: Uri) {
-        val printer = store.getDefault()
-        if (printer == null) {
-            Toast.makeText(this, "أضف طابعة افتراضية أولاً", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        Toast.makeText(this, "جاري الإرسال إلى ${printer.name}...", Toast.LENGTH_SHORT).show()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val pdfBytes = ImageToPdfConverter.uriToPdfBytes(this@MainActivity, uri)
-                    val options = JobOptions(
-                        jobName = "FixPrint Direct",
-                        tray = printer.defaultTray,
-                        userCode = printer.userCode
-                    )
-                    PrintSender.sendPdf(printer, pdfBytes, options).getOrThrow()
-                }
-            }
-            if (result.isSuccess) {
-                Toast.makeText(this@MainActivity, "تم إرسال الملف للطباعة بنجاح", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(
-                    this@MainActivity,
-                    "خطأ في الطباعة: ${result.exceptionOrNull()?.message}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            Toast.makeText(
+                this@MainActivity,
+                if (res.isSuccess) "متصلة! زمن الاستجابة: ${res.getOrNull()} ms" else "فشل الاتصال: ${res.exceptionOrNull()?.message}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -221,10 +253,8 @@ class MainActivity : AppCompatActivity() {
 
         val protocols = PrintProtocol.values()
         spProtocol.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, protocols.map { it.label })
-
         val brands = PrinterBrand.values()
         spBrand.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, brands.map { it.label })
-
         val trays = PaperTray.values()
         spTray.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, trays.map { it.label })
 
@@ -266,19 +296,20 @@ class MainActivity : AppCompatActivity() {
                     return@setPositiveButton
                 }
                 val protocol = protocols[spProtocol.selectedItemPosition]
-                val config = PrinterConfig(
-                    id = existing?.id ?: UUID.randomUUID().toString(),
-                    name = etName.text.toString().trim().ifEmpty { ip },
-                    ip = ip,
-                    port = etPort.text.toString().toIntOrNull() ?: protocol.defaultPort,
-                    protocol = protocol,
-                    brand = brands[spBrand.selectedItemPosition],
-                    ippPath = etIppPath.text.toString().trim().ifEmpty { "/ipp/print" },
-                    defaultTray = trays[spTray.selectedItemPosition],
-                    userCode = etUserCode.text.toString().trim(),
-                    isDefault = cbDefault.isChecked
+                store.save(
+                    PrinterConfig(
+                        id = existing?.id ?: UUID.randomUUID().toString(),
+                        name = etName.text.toString().trim().ifEmpty { ip },
+                        ip = ip,
+                        port = etPort.text.toString().toIntOrNull() ?: protocol.defaultPort,
+                        protocol = protocol,
+                        brand = brands[spBrand.selectedItemPosition],
+                        ippPath = etIppPath.text.toString().trim().ifEmpty { "/ipp/print" },
+                        defaultTray = trays[spTray.selectedItemPosition],
+                        userCode = etUserCode.text.toString().trim(),
+                        isDefault = cbDefault.isChecked
+                    )
                 )
-                store.save(config)
                 refreshList()
             }
             .setNegativeButton("إلغاء", null)
