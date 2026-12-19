@@ -138,13 +138,17 @@ class PrintPreviewActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun extractIncomingUris(intent: Intent?): List<Uri> {
         if (intent == null) return emptyList()
-        intent.getParcelableArrayListExtra<Uri>("uris")?.takeIf { it.isNotEmpty() }?.let { return it }
-        return when (intent.action) {
-            Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { listOf(it) } ?: emptyList()
-            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
-            Intent.ACTION_VIEW -> intent.data?.let { listOf(it) } ?: emptyList()
-            else -> emptyList()
+        val result = linkedSetOf<Uri>()
+        intent.getParcelableArrayListExtra<Uri>("uris")?.forEach { result.add(it) }
+        intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.forEach { result.add(it) }
+        intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { result.add(it) }
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { result.add(it) }
+            }
         }
+        intent.data?.let { result.add(it) }
+        return result.toList()
     }
 
     override fun onDestroy() {
