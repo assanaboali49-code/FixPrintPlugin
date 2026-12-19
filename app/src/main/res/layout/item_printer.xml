@@ -29,6 +29,7 @@
                 android:id="@+id/tvDefaultBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
                 android:background="@color/badge_default_bg"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
@@ -36,6 +37,19 @@
                 android:textColor="@color/badge_default_text"
                 android:textSize="11sp"
                 android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnDelete"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:text="حذف"
+                android:textColor="@color/danger"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
@@ -103,15 +117,6 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="تعديل"
-                    android:textSize="11sp" />
-
-                <Button
-                    android:id="@+id/btnDelete"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="حذف"
-                    android:textColor="@color/danger"
                     android:textSize="11sp" />
             </LinearLayout>
         </HorizontalScrollView>
