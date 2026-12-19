@@ -149,7 +149,7 @@ object PdfComposer {
         try {
             val (baseW, baseH) = pageSizePt(cfg)
             val marginPt = cfg.margin.mm * MM_TO_PT
-            val nUp = cfg.nUp.coerceIn(1, 6)
+            val nUp = cfg.nUp.coerceIn(1, 24)
             val groups = uris.chunked(nUp)
 
             var outIdx = 1
@@ -164,7 +164,7 @@ object PdfComposer {
                 canvas.drawColor(Color.WHITE)
 
                 val (cols, rows) = gridFor(nUp)
-                val gap = if (nUp > 1) 8f else 0f
+                val gap = if (nUp > 1) 6f else 0f
                 val cellW = (pw - marginPt * 2 - gap * (cols - 1)) / cols
                 val cellH = (ph - marginPt * 2 - gap * (rows - 1)) / rows
 
@@ -252,6 +252,12 @@ object PdfComposer {
         2 -> 1 to 2
         4 -> 2 to 2
         6 -> 2 to 3
+        8 -> 2 to 4
+        9 -> 3 to 3
+        10 -> 2 to 5
+        12 -> 3 to 4
+        16 -> 4 to 4
+        24 -> 4 to 6
         else -> 1 to 1
     }
 
@@ -307,7 +313,6 @@ object PdfComposer {
         lastDecodeError = null
         val bytes = readUriBytes(context, uri) ?: return null
 
-        // Android 9+ (API 28+): ImageDecoder handles JPEG, PNG, WEBP, HEIC & EXIF rotation natively
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val decoded = runCatching {
                 val src = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
@@ -330,7 +335,6 @@ object PdfComposer {
             if (decoded != null) return decoded
         }
 
-        // Fallback: single-read ByteArray with BitmapFactory + EXIF rotation
         val raw = runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
