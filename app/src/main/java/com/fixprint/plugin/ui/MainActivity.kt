@@ -116,9 +116,17 @@ class MainActivity : AppCompatActivity() {
                     .onFailure { Toast.makeText(this, "تعذر فتح المتصفح", Toast.LENGTH_SHORT).show() }
             },
             onEdit = { showAddEditDialog(it) },
-            onDelete = {
-                store.delete(it.id)
-                refreshList()
+            onDelete = { printer ->
+                AlertDialog.Builder(this)
+                    .setTitle("حذف الطابعة")
+                    .setMessage("هل تريد حذف الطابعة «${printer.name}» (${printer.ip})؟")
+                    .setPositiveButton("حذف") { _, _ ->
+                        store.delete(printer.id)
+                        refreshList()
+                        Toast.makeText(this, "تم حذف ${printer.name}", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
             }
         )
         rv.adapter = adapter
