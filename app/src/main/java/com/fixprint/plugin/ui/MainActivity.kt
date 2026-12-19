@@ -155,6 +155,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnScan).setOnClickListener {
             startActivity(Intent(this, ScanActivity::class.java))
         }
+        findViewById<Button>(R.id.btnReceiver).setOnClickListener {
+            startActivity(Intent(this, ReceiverActivity::class.java))
+        }
         findViewById<Button>(R.id.btnAddPrinter).setOnClickListener { showAddEditDialog(null) }
         findViewById<Button>(R.id.btnDiscover).setOnClickListener { runDiscovery() }
 
