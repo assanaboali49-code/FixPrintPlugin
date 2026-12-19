@@ -25,8 +25,34 @@
 
         <activity
             android:name=".ui.PrintPreviewActivity"
-            android:exported="false"
-            android:label="معاينة وخيارات الطباعة" />
+            android:exported="true"
+            android:label="FixPrint (معاينة وخيارات)">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.ScanActivity"
@@ -37,7 +63,7 @@
             android:name=".ui.QuickPrintActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="FixPrint (طباعة سريعة)"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
