@@ -77,6 +77,15 @@
                     android:text="تفعيل البلوج إن"
                     android:textSize="11sp" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/btnReceiver"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="استقبال ملفات (طابعة وهمية 9100 / متصفح 8080)"
+                android:textSize="11sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
