@@ -60,6 +60,11 @@
             android:label="سكان (eSCL AirScan)" />
 
         <activity
+            android:name=".ui.ReceiverActivity"
+            android:exported="false"
+            android:label="استقبال (طابعة وهمية)" />
+
+        <activity
             android:name=".ui.QuickPrintActivity"
             android:excludeFromRecents="true"
             android:exported="true"
