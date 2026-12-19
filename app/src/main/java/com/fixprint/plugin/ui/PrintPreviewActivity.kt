@@ -1,6 +1,7 @@
 package com.fixprint.plugin.ui
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -73,7 +74,7 @@ class PrintPreviewActivity : AppCompatActivity() {
 
     private var printers: List<PrinterConfig> = emptyList()
     private var presets: List<PrintPreset> = emptyList()
-    private val nUpChoices = listOf(1, 2, 4, 6)
+    private val nUpChoices = listOf(1, 2, 4, 6, 8, 9, 10, 12, 16, 24)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,9 +88,9 @@ class PrintPreviewActivity : AppCompatActivity() {
             return
         }
 
-        @Suppress("DEPRECATION")
-        uris = intent.getParcelableArrayListExtra<Uri>("uris") ?: emptyList()
+        uris = extractIncomingUris(intent)
         if (uris.isEmpty()) {
+            Toast.makeText(this, "لا يوجد ملف أو صورة للمعاينة", Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -98,6 +99,18 @@ class PrintPreviewActivity : AppCompatActivity() {
         bindViews()
         setupSpinners()
         loadInitialPreview()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractIncomingUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        intent.getParcelableArrayListExtra<Uri>("uris")?.takeIf { it.isNotEmpty() }?.let { return it }
+        return when (intent.action) {
+            Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { listOf(it) } ?: emptyList()
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
+            Intent.ACTION_VIEW -> intent.data?.let { listOf(it) } ?: emptyList()
+            else -> emptyList()
+        }
     }
 
     override fun onDestroy() {
@@ -159,7 +172,22 @@ class PrintPreviewActivity : AppCompatActivity() {
         spPageFilter.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PageFilterOption.values().map { it.label })
         spPaperSize.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PaperSizeOption.values().map { it.label })
         spPictureSize.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PictureSizeOption.values().map { it.label })
-        spNUp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("1 صورة في الورقة", "2 صور في الورقة", "4 صور في الورقة", "6 صور في الورقة"))
+        spNUp.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf(
+                "1 صورة في الورقة",
+                "2 صور في الورقة (1×2)",
+                "4 صور في الورقة (2×2)",
+                "6 صور في الورقة (2×3)",
+                "8 صور في الورقة (2×4)",
+                "9 صور في الورقة (3×3)",
+                "10 صور في الورقة (2×5)",
+                "12 صورة في الورقة (3×4)",
+                "16 صورة في الورقة (4×4)",
+                "24 صورة في الورقة (4×6)"
+            )
+        )
         spOrientation.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, OrientationOption.values().map { it.label })
         spMargin.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PageMarginOption.values().map { it.label })
         spMargin.setSelection(PageMarginOption.NARROW.ordinal)
