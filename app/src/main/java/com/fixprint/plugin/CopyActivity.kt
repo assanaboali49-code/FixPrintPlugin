@@ -67,20 +67,31 @@ class CopyActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 when (val scanRes = scanEngine.executeScan(config)) {
                     is ScanResult.Success -> {
-                        binding.tvCopyStatus.text = "جاري الطباعة ($quantity نسخة)..."
-                        val printed = repeatRawPrint(ip, scanRes.file, quantity)
-                        JobStore.add(if (printed) "Copy OK x$quantity" else "Copy Print Failed")
-                        binding.tvCopyStatus.text = if (printed) "تم التصوير بنجاح" else "فشل إرسال الطباعة"
+                        if (!isPrintableDocument(scanRes.file)) {
+                            JobStore.add("Copy Skip: Invalid scan file")
+                            binding.tvCopyStatus.text = "ملف السكان غير صالح للطباعة المباشرة (تم منع طباعة تقرير الخطأ)"
+                        } else {
+                            binding.tvCopyStatus.text = "جاري الطباعة ($quantity نسخة)..."
+                            val printed = repeatRawPrint(ip, scanRes.file, quantity)
+                            JobStore.add(if (printed) "Copy OK x$quantity" else "Copy Print Failed")
+                            binding.tvCopyStatus.text = if (printed) "تم التصوير بنجاح" else "فشل إرسال الطباعة"
+                        }
                     }
                     is ScanResult.FallbackNeeded -> {
-                        val latest = scanRes.inboxDir.listFiles()?.maxByOrNull { it.lastModified() }
-                        if (latest != null) {
+                        val latest = scanRes.inboxDir
+                            .listFiles { f ->
+                                f.isFile && f.extension.lowercase(Locale.US) in setOf("pdf", "jpg", "jpeg")
+                            }
+                            ?.maxByOrNull { it.lastModified() }
+
+                        if (latest != null && isPrintableDocument(latest)) {
+                            binding.tvCopyStatus.text = "جاري طباعة أحدث ملف من Inbox..."
                             val printed = repeatRawPrint(ip, latest, quantity)
-                            JobStore.add("Copy Inbox x$quantity (${latest.name})")
+                            JobStore.add(if (printed) "Copy Inbox x$quantity (${latest.name})" else "Copy Inbox Failed")
                             binding.tvCopyStatus.text = if (printed) "تم التصوير من Inbox" else "فشل طباعة ملف Inbox"
                         } else {
-                            JobStore.add("Copy Failed: No file in Inbox")
-                            binding.tvCopyStatus.text = "تعذر eSCL ولا يوجد ملف جاهز في Inbox"
+                            JobStore.add("Copy Failed: No valid file in Inbox")
+                            binding.tvCopyStatus.text = "تعذر eSCL ولا يوجد ملف PDF/JPEG صالح في Inbox"
                         }
                     }
                 }
@@ -89,8 +100,20 @@ class CopyActivity : AppCompatActivity() {
         }
     }
 
+    private suspend fun isPrintableDocument(file: File): Boolean = withContext(Dispatchers.IO) {
+        if (!file.exists() || file.length() < 1024L) return@withContext false
+        val header = ByteArray(8)
+        val readCount = file.inputStream().use { it.read(header) }
+        if (readCount < 4) return@withContext false
+        val asAscii = String(header, 0, readCount, Charsets.US_ASCII)
+        val isPdf = asAscii.startsWith("%PDF-")
+        val isJpeg = (header[0].toInt() and 0xFF) == 0xFF && (header[1].toInt() and 0xFF) == 0xD8
+        isPdf || isJpeg
+    }
+
     private suspend fun repeatRawPrint(ip: String, file: File, copies: Int): Boolean =
         withContext(Dispatchers.IO) {
+            if (!isPrintableDocument(file)) return@withContext false
             try {
                 repeat(copies) {
                     Socket(ip, 9100).use { socket ->
