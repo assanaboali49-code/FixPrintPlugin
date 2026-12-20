@@ -52,9 +52,12 @@ class ScanActivity : AppCompatActivity() {
 
         binding.btnScan.setOnClickListener {
             val ip = binding.tvDeviceIp.text.toString().trim()
+            val rawName = binding.etFileName.text.toString().trim().ifEmpty { "FixPrintScan_$stamp" }
+            val safeName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+
             val config = ScanConfig(
                 ip = ip,
-                fileName = binding.etFileName.text.toString().trim().ifEmpty { "FixPrintScan_$stamp" },
+                fileName = safeName,
                 format = binding.spFormat.selectedItem.toString(),
                 dpi = binding.spResolution.selectedItem.toString().toIntOrNull() ?: 300,
                 color = binding.swColor.isChecked,
@@ -70,13 +73,15 @@ class ScanActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 when (val res = scanEngine.executeScan(config)) {
                     is ScanResult.Success -> {
+                        val cleanPath = res.file.absolutePath.replace("//", "/")
                         JobStore.add("Scan OK (${res.mode}): ${res.file.name}")
-                        binding.tvScanStatus.text = "تم السكان وحفظه في: ${res.file.absolutePath}"
+                        binding.tvScanStatus.text = "تم السكان وحفظه في:\n$cleanPath"
                     }
                     is ScanResult.FallbackNeeded -> {
+                        val cleanDir = res.inboxDir.absolutePath.replace("//", "/")
                         JobStore.add("Scan Inbox Fallback (${res.reason})")
                         binding.tvScanStatus.text =
-                            "eSCL تعذر (${res.reason}). افتح Inbox لاستيراد ملف Scan-To من المجلد:\n${res.inboxDir.absolutePath}"
+                            "eSCL تعذر (${res.reason}). افتح Inbox لاستيراد ملف Scan-To من المجلد:\n$cleanDir"
                     }
                 }
                 binding.btnScan.isEnabled = true
