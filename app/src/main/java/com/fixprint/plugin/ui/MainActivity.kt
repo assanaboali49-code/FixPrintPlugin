@@ -1,5 +1,6 @@
 package com.fixprint.plugin.ui
 
+import com.fixprint.plugin.ScanActivity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
