@@ -4,18 +4,16 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_printer"
-        android:label="@string/app_name"
-        android:networkSecurityConfig="@xml/network_security_config"
+        android:label="FixPrint"
         android:supportsRtl="true"
-        android:theme="@style/Theme.FixPrint">
+        android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true">
 
         <activity
-            android:name=".ui.MainActivity"
+            android:name=".HomeActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -24,88 +22,12 @@
         </activity>
 
         <activity
-            android:name=".ui.PrintPreviewActivity"
-            android:exported="true"
-            android:label="FixPrint (معاينة وخيارات)">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
-        </activity>
+            android:name=".ScanActivity"
+            android:exported="false" />
 
         <activity
-            android:name=".ui.ScanActivity"
-            android:exported="false"
-            android:label="سكان (eSCL AirScan)" />
-
-        <activity
-            android:name=".ui.ReceiverActivity"
-            android:exported="false"
-            android:label="استقبال (طابعة وهمية)" />
-
-        <activity
-            android:name=".ui.QuickPrintActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:label="FixPrint (طباعة سريعة)"
-            android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".ui.AdvancedPrintOptionsActivity"
-            android:exported="true"
-            android:label="@string/advanced_options_title"
-            android:theme="@style/Theme.FixPrint.Dialog" />
-
-        <service
-            android:name=".service.UniversalPrintService"
-            android:exported="true"
-            android:label="@string/print_service_name"
-            android:permission="android.permission.BIND_PRINT_SERVICE">
-            <intent-filter>
-                <action android:name="android.printservice.PrintService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.printservice"
-                android:resource="@xml/printservice" />
-        </service>
+            android:name=".CopyActivity"
+            android:exported="false" />
 
     </application>
 </manifest>
